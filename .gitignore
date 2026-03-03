@@ -1,0 +1,15 @@
+# Environment — never commit real credentials
+.env
+
+# Temporary image files created by the bot
+tmp_images/
+
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+dist/
+build/
+.venv/
+venv/
+*.log
