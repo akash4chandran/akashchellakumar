@@ -6,11 +6,10 @@ Entry point for the AI News Instagram Bot.
 Usage:
     python main.py
 
-The script loads environment variables from a .env file, validates that all
-required keys are present, then starts the Telegram bot in polling mode.
+Loads environment variables from .env, validates all required keys are present,
+then starts the Telegram bot in polling mode.
 """
 
-import asyncio
 import logging
 import os
 import sys
@@ -28,31 +27,51 @@ logging.basicConfig(
     format="%(asctime)s | %(levelname)-8s | %(name)s — %(message)s",
     datefmt="%Y-%m-%d %H:%M:%S",
     level=logging.INFO,
-    handlers=[
-        logging.StreamHandler(sys.stdout),
-    ],
+    handlers=[logging.StreamHandler(sys.stdout)],
 )
 logger = logging.getLogger(__name__)
 
-# ── Required environment variables ─────────────────────────────────────────────
+# ── Always-required variables ──────────────────────────────────────────────────
 
-REQUIRED_VARS = [
+BASE_REQUIRED = [
     "TELEGRAM_BOT_TOKEN",
-    "OPENAI_API_KEY",
+    "OPENAI_API_KEY",          # still needed for DALL-E 3 image generation
     "INSTAGRAM_ACCESS_TOKEN",
     "INSTAGRAM_ACCOUNT_ID",
     "IMGBB_API_KEY",
 ]
 
-OPTIONAL_VARS = {
-    # Variable: default shown in startup log
-    "NEWSAPI_KEY": "(not set — will use RSS fallback)",
-    "OPENAI_MODEL": "gpt-4o",
+# LLM-provider-specific required variables
+LLM_PROVIDER_REQUIRED: dict[str, list[str]] = {
+    "groq":   ["GROQ_API_KEY"],
+    "ollama": [],               # no key needed; Ollama runs locally
+    "openai": [],               # OPENAI_API_KEY already in BASE_REQUIRED
+}
+
+# Optional variables with their defaults (shown in startup log only)
+OPTIONAL_VARS: dict[str, str] = {
+    "LLM_PROVIDER":   "groq",
+    "GROQ_MODEL":     "llama-3.3-70b-versatile",
+    "OLLAMA_BASE_URL": "http://localhost:11434/v1",
+    "OLLAMA_MODEL":   "llama3.2",
+    "OPENAI_MODEL":   "gpt-4o-mini",
+    "NEWSAPI_KEY":    "(not set — will use RSS fallback)",
 }
 
 
 def _validate_env() -> None:
-    missing = [v for v in REQUIRED_VARS if not os.getenv(v)]
+    provider = os.getenv("LLM_PROVIDER", "groq").lower()
+
+    if provider not in LLM_PROVIDER_REQUIRED:
+        logger.error(
+            "Unknown LLM_PROVIDER '%s'. Choose one of: %s",
+            provider, ", ".join(LLM_PROVIDER_REQUIRED),
+        )
+        sys.exit(1)
+
+    required = BASE_REQUIRED + LLM_PROVIDER_REQUIRED[provider]
+    missing  = [v for v in required if not os.getenv(v)]
+
     if missing:
         logger.error(
             "Missing required environment variables: %s\n"
@@ -63,12 +82,18 @@ def _validate_env() -> None:
 
 
 def _log_config() -> None:
+    provider = os.getenv("LLM_PROVIDER", "groq").lower()
+    required = BASE_REQUIRED + LLM_PROVIDER_REQUIRED.get(provider, [])
+
     logger.info("=== AI News Instagram Bot starting ===")
-    for var in REQUIRED_VARS:
-        value = os.getenv(var, "")
+    logger.info("  LLM provider: %s", provider)
+    for var in required:
+        value  = os.getenv(var, "")
         masked = value[:4] + "****" + value[-4:] if len(value) > 8 else "****"
         logger.info("  %-30s %s", var, masked)
     for var, default in OPTIONAL_VARS.items():
+        if var == "LLM_PROVIDER":
+            continue
         logger.info("  %-30s %s", var, os.getenv(var) or default)
 
 
@@ -83,8 +108,6 @@ def main() -> None:
     logger.info("Bot is running. Send /generate_ai_post in Telegram to trigger the workflow.")
     logger.info("Press Ctrl+C to stop.")
 
-    # run_polling manages its own event loop; it is the idiomatic way to run
-    # a python-telegram-bot v20+ application.
     app.run_polling(allowed_updates=["message"])
 
 

@@ -8,8 +8,24 @@ A step-by-step guide to obtaining every credential the bot needs.
 
 - Python 3.11+
 - A Telegram account
-- An OpenAI account with billing enabled (for DALL-E 3 + GPT-4o)
+- An OpenAI account with billing enabled (**only** for DALL-E 3 image generation)
+- A Groq account **or** Ollama installed locally (free, for text/caption generation)
 - A Facebook Developer account linked to a Facebook Page + Instagram Professional/Creator account
+
+---
+
+## LLM Provider — Choose One (Free Options)
+
+The bot separates the **text/LLM step** (news analysis + caption) from the **image step** (DALL-E 3).
+You only need a paid OpenAI key for images. For the LLM, pick whichever is easiest:
+
+| Provider | Cost | Best for |
+|---|---|---|
+| **Groq** (default) | Free tier | Cloud inference, no local setup, fastest |
+| **Ollama** | Free (local) | Maximum privacy, no API key at all |
+| **OpenAI** | Paid | If you already have a key |
+
+Set `LLM_PROVIDER=groq` (or `ollama` / `openai`) in your `.env`.
 
 ---
 
@@ -26,13 +42,57 @@ A step-by-step guide to obtaining every credential the bot needs.
 
 ---
 
-## 2. OpenAI API Key
+## 2. Groq API Key (Recommended Free LLM)
+
+Groq provides **free** inference on top open-source models — no credit card required.
+
+1. Go to [https://console.groq.com](https://console.groq.com) and sign up.
+2. Navigate to **API Keys** → **Create API Key**.
+3. Copy the key (starts with `gsk_`) into `.env` as `GROQ_API_KEY`.
+4. Set `LLM_PROVIDER=groq` (this is already the default).
+5. Optionally set `GROQ_MODEL`. Recommended choices:
+
+| Model | Best for |
+|---|---|
+| `llama-3.3-70b-versatile` | Best quality, still fast (default) |
+| `mixtral-8x7b-32768` | Very fast, large context window |
+| `gemma2-9b-it` | Lightweight, good for simple tasks |
+
+**Free tier limits (as of 2025):** 14,400 requests/day, 30 requests/minute — far more than 1-2 posts/day.
+
+---
+
+## 2b. Ollama (Fully Local — No API Key)
+
+If you prefer everything to run on your own machine with no external services:
+
+1. Install Ollama from [https://ollama.com](https://ollama.com).
+2. Pull a model:
+   ```bash
+   ollama pull llama3.2      # ~2 GB, fast on most machines
+   # or for higher quality:
+   ollama pull llama3.1:8b
+   ```
+3. Ollama starts automatically on `http://localhost:11434`.
+4. In `.env` set:
+   ```env
+   LLM_PROVIDER=ollama
+   OLLAMA_MODEL=llama3.2
+   ```
+No API key is needed.
+
+---
+
+## 2c. OpenAI API Key (for DALL-E 3 Image Generation — Always Required)
+
+Even when using Groq or Ollama for text, **DALL-E 3 still requires an OpenAI key**.
 
 1. Go to [https://platform.openai.com/api-keys](https://platform.openai.com/api-keys).
-2. Click **Create new secret key**.
-3. Give it a name (e.g., `ai-news-bot`) and copy the key immediately (it is shown only once).
-4. Add it to `.env` as `OPENAI_API_KEY`.
-5. Make sure your account has **billing set up** — DALL-E 3 and GPT-4o are paid APIs.
+2. Click **Create new secret key**, name it (e.g., `ai-news-bot`), copy it immediately.
+3. Add it to `.env` as `OPENAI_API_KEY`.
+4. Make sure your account has **billing enabled** — DALL-E 3 is a paid API (~$0.04 per image HD).
+
+> At 1-2 posts/day that's roughly **$1-2/month** for images only.
 
 ---
 
@@ -131,16 +191,33 @@ The Instagram Graph API requires a publicly accessible HTTPS URL for the image (
 
 ## 6. Environment Variables Summary
 
-Copy `.env.example` to `.env` and fill in all values:
+Copy `.env.example` to `.env`. Minimum required for the **Groq (free) + DALL-E 3** setup:
 
 ```env
+# Always required
 TELEGRAM_BOT_TOKEN=...
-OPENAI_API_KEY=...
-OPENAI_MODEL=gpt-4o          # optional
-NEWSAPI_KEY=...               # optional
+OPENAI_API_KEY=...            # for DALL-E 3 image generation only
 INSTAGRAM_ACCESS_TOKEN=...
 INSTAGRAM_ACCOUNT_ID=...
 IMGBB_API_KEY=...
+
+# LLM — pick ONE block:
+
+## Option A: Groq (free, recommended)
+LLM_PROVIDER=groq
+GROQ_API_KEY=gsk_...
+GROQ_MODEL=llama-3.3-70b-versatile   # optional, this is the default
+
+## Option B: Ollama (local, fully free)
+# LLM_PROVIDER=ollama
+# OLLAMA_MODEL=llama3.2               # optional, this is the default
+
+## Option C: OpenAI (paid, if you prefer)
+# LLM_PROVIDER=openai
+# OPENAI_MODEL=gpt-4o-mini
+
+# Optional extras
+NEWSAPI_KEY=...               # omit to use Google News RSS fallback
 ```
 
 ---
@@ -178,7 +255,7 @@ The bot will reply with live status updates through each of the 5 workflow steps
 ├── services/
 │   ├── __init__.py
 │   ├── news_fetcher.py            # NewsAPI + RSS fallback
-│   ├── content_generator.py      # GPT-4o → image prompt + caption
+│   ├── content_generator.py      # Groq/Ollama/OpenAI → image prompt + caption
 │   ├── image_generator.py        # DALL-E 3 → local PNG
 │   └── instagram_poster.py       # Instagram Graph API publisher
 ├── requirements.txt
@@ -194,7 +271,11 @@ The bot will reply with live status updates through each of the 5 workflow steps
 | Error | Likely cause | Fix |
 |---|---|---|
 | `TELEGRAM_BOT_TOKEN` missing | `.env` not loaded | Ensure `.env` is in the project root |
-| `openai.AuthenticationError` | Bad API key | Double-check `OPENAI_API_KEY` |
-| `IG container ERROR state` | Image URL not accessible | Check `IMGBB_API_KEY` and upload |
+| `GROQ_API_KEY is not set` | Forgot to add Groq key | Sign up at console.groq.com and set `GROQ_API_KEY` |
+| `groq.AuthenticationError` | Wrong Groq key | Double-check `GROQ_API_KEY` starts with `gsk_` |
+| `Connection refused localhost:11434` | Ollama not running | Run `ollama serve` or start the Ollama app |
+| `openai.AuthenticationError` | Bad OpenAI key (for DALL-E) | Double-check `OPENAI_API_KEY` |
+| `IG container ERROR state` | Image URL not accessible | Check `IMGBB_API_KEY` and upload succeeded |
 | `OAuthException` from IG | Token expired / wrong scopes | Refresh token; ensure `instagram_content_publish` is granted |
 | NewsAPI returns 0 articles | Free tier rate limit or key | Check key; bot auto-falls back to RSS |
+| LLM returns invalid JSON | Smaller model inconsistency | Switch `GROQ_MODEL` to `llama-3.3-70b-versatile` for better adherence |

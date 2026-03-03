@@ -69,10 +69,7 @@ async def generate_ai_post(update: Update, context: ContextTypes.DEFAULT_TYPE) -
         # ── 2. Generate image prompt + caption via LLM ─────────────────────────
         await _reply(update, "🤖 <b>Step 2/5</b> — Analysing news with AI…")
 
-        generator = ContentGenerator(
-            openai_api_key=os.environ["OPENAI_API_KEY"],
-            model=os.getenv("OPENAI_MODEL", "gpt-4o"),
-        )
+        generator = ContentGenerator()
         content = await generator.generate(article)
 
         await _reply(update, "✅ Caption &amp; image prompt generated.")
